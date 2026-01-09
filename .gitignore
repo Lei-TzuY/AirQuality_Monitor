@@ -1,0 +1,82 @@
+# Arduino build files
+*.o
+*.a
+*.elf
+*.hex
+*.bin
+*.eep
+*.lss
+*.map
+*.sym
+*.ino.cpp
+.build/
+build/
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Windows shortcuts
+*.lnk
+
+# Configuration files with sensitive data
+config.h
+secrets.h
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+
+# Logs
+*.log
+logs/
+
+# Temporary files
+*.tmp
+*.temp
+*.bak
+*.old
+
+# PHP
+.htaccess
+
+# XAMPP
+xampp/
+
+# Node modules (if any)
+node_modules/
+package-lock.json
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+ENV/
+*.egg-info/
+.pytest_cache/
+
+# Environment variables
+.env
+.env.local
+
+# IDE specific
+*.iml
+.settings/
+.classpath
+.project
+
+# Serial communication config
+sscom51.ini

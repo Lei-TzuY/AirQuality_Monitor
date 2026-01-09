@@ -1,0 +1,844 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ST426 室內空氣品質監測系統</title>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --bg-primary: #0f0f23;
+            --bg-secondary: #1a1a2e;
+            --bg-card: rgba(255, 255, 255, 0.05);
+            --text-primary: #ffffff;
+            --text-secondary: #a0a0b0;
+            --accent-green: #00d26a;
+            --accent-yellow: #ffc107;
+            --accent-red: #ff4757;
+            --accent-blue: #00bcd4;
+            --accent-purple: #7c4dff;
+            --glass-border: rgba(255, 255, 255, 0.1);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Noto Sans TC', 'Microsoft JhengHei', sans-serif;
+            background: var(--bg-primary);
+            min-height: 100vh;
+            color: var(--text-primary);
+            overflow-x: hidden;
+        }
+
+        /* Animated Background */
+        .bg-animation {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+            background: linear-gradient(135deg, #0f0f23 0%, #1a1a2e 50%, #16213e 100%);
+        }
+
+        .bg-animation::before {
+            content: '';
+            position: absolute;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: radial-gradient(circle at 20% 80%, rgba(0, 210, 106, 0.1) 0%, transparent 50%),
+                        radial-gradient(circle at 80% 20%, rgba(124, 77, 255, 0.1) 0%, transparent 50%),
+                        radial-gradient(circle at 40% 40%, rgba(0, 188, 212, 0.05) 0%, transparent 40%);
+            animation: float 20s ease-in-out infinite;
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translate(0, 0) rotate(0deg); }
+            33% { transform: translate(30px, -30px) rotate(5deg); }
+            66% { transform: translate(-20px, 20px) rotate(-5deg); }
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px;
+            position: relative;
+        }
+
+        /* Header */
+        header {
+            text-align: center;
+            padding: 30px 0;
+            margin-bottom: 20px;
+        }
+
+        h1 {
+            font-size: 2.5em;
+            font-weight: 700;
+            background: linear-gradient(135deg, #00d26a, #00bcd4, #7c4dff);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin-bottom: 10px;
+        }
+
+        .subtitle {
+            color: var(--text-secondary);
+            font-size: 1.1em;
+        }
+
+        /* AQI Bar */
+        .aqi-section {
+            background: var(--bg-card);
+            backdrop-filter: blur(20px);
+            border: 1px solid var(--glass-border);
+            border-radius: 20px;
+            padding: 25px;
+            margin-bottom: 25px;
+            text-align: center;
+        }
+
+        .aqi-title {
+            font-size: 1.2em;
+            margin-bottom: 15px;
+            color: var(--text-secondary);
+        }
+
+        .aqi-value {
+            font-size: 4em;
+            font-weight: 700;
+            margin-bottom: 10px;
+            transition: color 0.5s ease;
+        }
+
+        .aqi-label {
+            font-size: 1.5em;
+            font-weight: 500;
+            margin-bottom: 15px;
+        }
+
+        .aqi-bar {
+            height: 12px;
+            background: linear-gradient(to right, #00d26a 0%, #8bc34a 20%, #ffc107 40%, #ff9800 60%, #ff5722 80%, #9c27b0 100%);
+            border-radius: 6px;
+            position: relative;
+            margin-top: 15px;
+        }
+
+        .aqi-indicator {
+            position: absolute;
+            top: -8px;
+            width: 28px;
+            height: 28px;
+            background: white;
+            border-radius: 50%;
+            transform: translateX(-50%);
+            box-shadow: 0 2px 10px rgba(0,0,0,0.3);
+            transition: left 0.5s ease;
+        }
+
+        .aqi-labels {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 10px;
+            font-size: 0.85em;
+            color: var(--text-secondary);
+        }
+
+        /* Alert Banner */
+        .alert-banner {
+            background: linear-gradient(135deg, rgba(255, 71, 87, 0.2), rgba(255, 71, 87, 0.1));
+            border: 1px solid rgba(255, 71, 87, 0.3);
+            border-radius: 15px;
+            padding: 15px 20px;
+            margin-bottom: 25px;
+            display: none;
+        }
+
+        .alert-banner.show {
+            display: block;
+            animation: slideIn 0.5s ease;
+        }
+
+        .alert-banner.good {
+            background: linear-gradient(135deg, rgba(0, 210, 106, 0.2), rgba(0, 210, 106, 0.1));
+            border-color: rgba(0, 210, 106, 0.3);
+        }
+
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateY(-20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Gauge Grid */
+        .gauge-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            margin-bottom: 25px;
+        }
+
+        .gauge-card {
+            background: var(--bg-card);
+            backdrop-filter: blur(20px);
+            border: 1px solid var(--glass-border);
+            border-radius: 20px;
+            padding: 25px;
+            text-align: center;
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+
+        .gauge-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
+        }
+
+        .gauge-icon {
+            font-size: 2em;
+            margin-bottom: 10px;
+        }
+
+        .gauge-label {
+            font-size: 0.95em;
+            color: var(--text-secondary);
+            margin-bottom: 15px;
+        }
+
+        .gauge-container {
+            position: relative;
+            width: 140px;
+            height: 70px;
+            margin: 0 auto 15px;
+        }
+
+        .gauge-value {
+            font-size: 2em;
+            font-weight: 700;
+        }
+
+        .gauge-unit {
+            font-size: 0.85em;
+            color: var(--text-secondary);
+        }
+
+        .status-dot {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            margin-right: 8px;
+            animation: pulse 2s ease-in-out infinite;
+        }
+
+        .status-good { background: var(--accent-green); box-shadow: 0 0 10px var(--accent-green); }
+        .status-warning { background: var(--accent-yellow); box-shadow: 0 0 10px var(--accent-yellow); }
+        .status-danger { background: var(--accent-red); box-shadow: 0 0 10px var(--accent-red); }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.6; transform: scale(0.9); }
+        }
+
+        /* Charts Section */
+        .charts-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 25px;
+            margin-bottom: 25px;
+        }
+
+        @media (max-width: 1000px) {
+            .charts-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .chart-card {
+            background: var(--bg-card);
+            backdrop-filter: blur(20px);
+            border: 1px solid var(--glass-border);
+            border-radius: 20px;
+            padding: 25px;
+        }
+
+        .chart-card.full-width {
+            grid-column: 1 / -1;
+        }
+
+        .chart-title {
+            font-size: 1.2em;
+            font-weight: 500;
+            margin-bottom: 20px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .chart-container {
+            position: relative;
+            height: 280px;
+        }
+
+        .radar-container {
+            height: 320px;
+        }
+
+        /* Footer */
+        .footer {
+            text-align: center;
+            padding: 20px;
+            color: var(--text-secondary);
+            font-size: 0.9em;
+        }
+
+        .last-update {
+            margin-bottom: 10px;
+        }
+
+        .connection-status {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            h1 { font-size: 1.8em; }
+            .gauge-grid { grid-template-columns: repeat(2, 1fr); }
+            .aqi-value { font-size: 3em; }
+        }
+
+        @media (max-width: 480px) {
+            .gauge-grid { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <div class="bg-animation"></div>
+    
+    <div class="container">
+        <header>
+            <h1>🌿 ST426 室內空氣品質監測系統</h1>
+            <p class="subtitle">即時環境監測 · 智慧空氣管理</p>
+        </header>
+
+        <!-- AQI Section -->
+        <div class="aqi-section">
+            <div class="aqi-title">空氣品質指數 (AQI)</div>
+            <div class="aqi-value" id="aqi-value">--</div>
+            <div class="aqi-label" id="aqi-label">載入中...</div>
+            <div class="aqi-bar">
+                <div class="aqi-indicator" id="aqi-indicator"></div>
+            </div>
+            <div class="aqi-labels">
+                <span>優秀</span>
+                <span>良好</span>
+                <span>普通</span>
+                <span>不良</span>
+                <span>很差</span>
+                <span>危險</span>
+            </div>
+        </div>
+
+        <!-- Alert Banner -->
+        <div class="alert-banner" id="alert-banner">
+            <span id="alert-content"></span>
+        </div>
+
+        <!-- Gauge Cards -->
+        <div class="gauge-grid">
+            <div class="gauge-card">
+                <div class="gauge-icon">🌡️</div>
+                <div class="gauge-label">溫度</div>
+                <canvas id="tempGauge" width="140" height="70"></canvas>
+                <div class="gauge-value" id="temperature">--</div>
+                <div class="gauge-unit"><span id="temp-status" class="status-dot status-good"></span>°C</div>
+            </div>
+
+            <div class="gauge-card">
+                <div class="gauge-icon">💧</div>
+                <div class="gauge-label">濕度</div>
+                <canvas id="humGauge" width="140" height="70"></canvas>
+                <div class="gauge-value" id="humidity">--</div>
+                <div class="gauge-unit"><span id="hum-status" class="status-dot status-good"></span>%</div>
+            </div>
+
+            <div class="gauge-card">
+                <div class="gauge-icon">🌫️</div>
+                <div class="gauge-label">CO₂</div>
+                <canvas id="co2Gauge" width="140" height="70"></canvas>
+                <div class="gauge-value" id="co2">--</div>
+                <div class="gauge-unit"><span id="co2-status" class="status-dot status-good"></span>ppm</div>
+            </div>
+
+            <div class="gauge-card">
+                <div class="gauge-icon">💨</div>
+                <div class="gauge-label">PM2.5</div>
+                <canvas id="pm25Gauge" width="140" height="70"></canvas>
+                <div class="gauge-value" id="pm25">--</div>
+                <div class="gauge-unit"><span id="pm25-status" class="status-dot status-good"></span>μg/m³</div>
+            </div>
+
+            <div class="gauge-card">
+                <div class="gauge-icon">🏭</div>
+                <div class="gauge-label">TVOC</div>
+                <canvas id="tvocGauge" width="140" height="70"></canvas>
+                <div class="gauge-value" id="tvoc">--</div>
+                <div class="gauge-unit"><span id="tvoc-status" class="status-dot status-good"></span>ppb</div>
+            </div>
+
+            <div class="gauge-card">
+                <div class="gauge-icon">🧪</div>
+                <div class="gauge-label">甲醛 HCHO</div>
+                <canvas id="hchoGauge" width="140" height="70"></canvas>
+                <div class="gauge-value" id="hcho">--</div>
+                <div class="gauge-unit"><span id="hcho-status" class="status-dot status-good"></span>mg/m³</div>
+            </div>
+        </div>
+
+        <!-- Charts Grid -->
+        <div class="charts-grid">
+            <div class="chart-card">
+                <div class="chart-title">📊 環境綜合指標</div>
+                <div class="chart-container radar-container">
+                    <canvas id="radarChart"></canvas>
+                </div>
+            </div>
+
+            <div class="chart-card">
+                <div class="chart-title">🌡️ 溫濕度趨勢</div>
+                <div class="chart-container">
+                    <canvas id="tempHumChart"></canvas>
+                </div>
+            </div>
+
+            <div class="chart-card">
+                <div class="chart-title">🌫️ CO₂ & TVOC 趨勢</div>
+                <div class="chart-container">
+                    <canvas id="co2TvocChart"></canvas>
+                </div>
+            </div>
+
+            <div class="chart-card">
+                <div class="chart-title">💨 PM2.5 & 甲醛趨勢</div>
+                <div class="chart-container">
+                    <canvas id="pm25HchoChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <div class="footer">
+            <div class="last-update">
+                最後更新時間: <span id="last-update">--</span>
+            </div>
+            <div class="connection-status">
+                <span id="conn-status" class="status-dot status-good"></span>
+                <span id="conn-text">連線中</span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Chart instances
+        let radarChart, tempHumChart, co2TvocChart, pm25HchoChart;
+        let gaugeAnimations = {};
+
+        // Chart.js global configuration
+        Chart.defaults.color = '#a0a0b0';
+        Chart.defaults.borderColor = 'rgba(255, 255, 255, 0.1)';
+
+        // Initialize all charts
+        function initCharts() {
+            // Radar Chart
+            const radarCtx = document.getElementById('radarChart').getContext('2d');
+            radarChart = new Chart(radarCtx, {
+                type: 'radar',
+                data: {
+                    labels: ['溫度', '濕度', 'CO₂', 'PM2.5', 'TVOC', '甲醛'],
+                    datasets: [{
+                        label: '當前值',
+                        data: [0, 0, 0, 0, 0, 0],
+                        backgroundColor: 'rgba(0, 210, 106, 0.2)',
+                        borderColor: 'rgba(0, 210, 106, 1)',
+                        borderWidth: 2,
+                        pointBackgroundColor: 'rgba(0, 210, 106, 1)',
+                        pointRadius: 4
+                    }, {
+                        label: '安全範圍',
+                        data: [70, 70, 50, 50, 50, 50],
+                        backgroundColor: 'rgba(124, 77, 255, 0.1)',
+                        borderColor: 'rgba(124, 77, 255, 0.5)',
+                        borderWidth: 1,
+                        borderDash: [5, 5],
+                        pointRadius: 0
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        r: {
+                            beginAtZero: true,
+                            max: 100,
+                            ticks: { display: false },
+                            grid: { color: 'rgba(255, 255, 255, 0.1)' },
+                            pointLabels: { font: { size: 12 } }
+                        }
+                    },
+                    plugins: {
+                        legend: { position: 'bottom' }
+                    }
+                }
+            });
+
+            // Temperature & Humidity Chart
+            const tempHumCtx = document.getElementById('tempHumChart').getContext('2d');
+            tempHumChart = new Chart(tempHumCtx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: '溫度 (°C)',
+                        data: [],
+                        borderColor: '#ff6b6b',
+                        backgroundColor: 'rgba(255, 107, 107, 0.1)',
+                        fill: true,
+                        tension: 0.4,
+                        yAxisID: 'y'
+                    }, {
+                        label: '濕度 (%)',
+                        data: [],
+                        borderColor: '#4ecdc4',
+                        backgroundColor: 'rgba(78, 205, 196, 0.1)',
+                        fill: true,
+                        tension: 0.4,
+                        yAxisID: 'y1'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    scales: {
+                        y: { position: 'left', title: { display: true, text: '°C' } },
+                        y1: { position: 'right', title: { display: true, text: '%' }, grid: { drawOnChartArea: false } }
+                    },
+                    plugins: { legend: { position: 'bottom' } }
+                }
+            });
+
+            // CO2 & TVOC Chart
+            const co2TvocCtx = document.getElementById('co2TvocChart').getContext('2d');
+            co2TvocChart = new Chart(co2TvocCtx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: 'CO₂ (ppm)',
+                        data: [],
+                        borderColor: '#ffd93d',
+                        backgroundColor: 'rgba(255, 217, 61, 0.1)',
+                        fill: true,
+                        tension: 0.4,
+                        yAxisID: 'y'
+                    }, {
+                        label: 'TVOC (ppb)',
+                        data: [],
+                        borderColor: '#6bcb77',
+                        backgroundColor: 'rgba(107, 203, 119, 0.1)',
+                        fill: true,
+                        tension: 0.4,
+                        yAxisID: 'y1'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    scales: {
+                        y: { position: 'left', title: { display: true, text: 'ppm' } },
+                        y1: { position: 'right', title: { display: true, text: 'ppb' }, grid: { drawOnChartArea: false } }
+                    },
+                    plugins: { legend: { position: 'bottom' } }
+                }
+            });
+
+            // PM2.5 & HCHO Chart
+            const pm25HchoCtx = document.getElementById('pm25HchoChart').getContext('2d');
+            pm25HchoChart = new Chart(pm25HchoCtx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: 'PM2.5 (μg/m³)',
+                        data: [],
+                        borderColor: '#a855f7',
+                        backgroundColor: 'rgba(168, 85, 247, 0.1)',
+                        fill: true,
+                        tension: 0.4,
+                        yAxisID: 'y'
+                    }, {
+                        label: '甲醛 (mg/m³)',
+                        data: [],
+                        borderColor: '#f472b6',
+                        backgroundColor: 'rgba(244, 114, 182, 0.1)',
+                        fill: true,
+                        tension: 0.4,
+                        yAxisID: 'y1'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    scales: {
+                        y: { position: 'left', title: { display: true, text: 'μg/m³' } },
+                        y1: { position: 'right', title: { display: true, text: 'mg/m³' }, grid: { drawOnChartArea: false } }
+                    },
+                    plugins: { legend: { position: 'bottom' } }
+                }
+            });
+        }
+
+        // Draw semi-circle gauge
+        function drawGauge(canvasId, value, max, color) {
+            const canvas = document.getElementById(canvasId);
+            const ctx = canvas.getContext('2d');
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height;
+            const radius = 60;
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Background arc
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, radius, Math.PI, 0, false);
+            ctx.lineWidth = 12;
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+            ctx.stroke();
+
+            // Value arc
+            const percentage = Math.min(value / max, 1);
+            const endAngle = Math.PI + (Math.PI * percentage);
+            
+            const gradient = ctx.createLinearGradient(0, 0, canvas.width, 0);
+            gradient.addColorStop(0, color);
+            gradient.addColorStop(1, adjustColor(color, 30));
+
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, radius, Math.PI, endAngle, false);
+            ctx.lineWidth = 12;
+            ctx.lineCap = 'round';
+            ctx.strokeStyle = gradient;
+            ctx.stroke();
+        }
+
+        function adjustColor(color, amount) {
+            const hex = color.replace('#', '');
+            const r = Math.min(255, parseInt(hex.substr(0, 2), 16) + amount);
+            const g = Math.min(255, parseInt(hex.substr(2, 2), 16) + amount);
+            const b = Math.min(255, parseInt(hex.substr(4, 2), 16) + amount);
+            return `rgb(${r}, ${g}, ${b})`;
+        }
+
+        // Calculate AQI
+        function calculateAQI(data) {
+            const pm25Score = Math.min(data.pm25 / 150, 1) * 100;
+            const co2Score = Math.min((data.co2 - 400) / 1600, 1) * 100;
+            const tvocScore = Math.min(data.tvoc / 500, 1) * 100;
+            const hchoScore = Math.min(data.hcho / 0.1, 1) * 100;
+
+            return Math.round((pm25Score * 0.4 + co2Score * 0.3 + tvocScore * 0.2 + hchoScore * 0.1));
+        }
+
+        function getAQIInfo(aqi) {
+            if (aqi <= 20) return { label: '優秀 😊', color: '#00d26a', position: 5 };
+            if (aqi <= 40) return { label: '良好 🙂', color: '#8bc34a', position: 22 };
+            if (aqi <= 60) return { label: '普通 😐', color: '#ffc107', position: 42 };
+            if (aqi <= 80) return { label: '不良 😷', color: '#ff9800', position: 62 };
+            if (aqi <= 90) return { label: '很差 🤢', color: '#ff5722', position: 82 };
+            return { label: '危險 ⚠️', color: '#9c27b0', position: 95 };
+        }
+
+        // Update display with animation
+        function animateValue(element, start, end, duration, decimals = 0) {
+            const startTime = performance.now();
+            const update = (currentTime) => {
+                const elapsed = currentTime - startTime;
+                const progress = Math.min(elapsed / duration, 1);
+                const easeProgress = 1 - Math.pow(1 - progress, 3);
+                const current = start + (end - start) * easeProgress;
+                element.textContent = current.toFixed(decimals);
+                if (progress < 1) requestAnimationFrame(update);
+            };
+            requestAnimationFrame(update);
+        }
+
+        function updateStatus(id, value, min, max) {
+            const indicator = document.getElementById(id + '-status');
+            indicator.className = 'status-dot ';
+            if (value >= min && value <= max) {
+                indicator.className += 'status-good';
+            } else if (value < min * 0.8 || value > max * 1.3) {
+                indicator.className += 'status-danger';
+            } else {
+                indicator.className += 'status-warning';
+            }
+        }
+
+        // Fetch latest data
+        function fetchLatestData() {
+            fetch('get_latest_data.php')
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        updateDisplay(data.data);
+                        updateAlerts(data.data);
+                        document.getElementById('conn-status').className = 'status-dot status-good';
+                        document.getElementById('conn-text').textContent = '連線中';
+                    }
+                })
+                .catch(error => {
+                    console.error('Error:', error);
+                    document.getElementById('conn-status').className = 'status-dot status-danger';
+                    document.getElementById('conn-text').textContent = '連線失敗';
+                });
+        }
+
+        function updateDisplay(data) {
+            // Update values with animation
+            const tempEl = document.getElementById('temperature');
+            const humEl = document.getElementById('humidity');
+            const co2El = document.getElementById('co2');
+            const pm25El = document.getElementById('pm25');
+            const tvocEl = document.getElementById('tvoc');
+            const hchoEl = document.getElementById('hcho');
+
+            animateValue(tempEl, parseFloat(tempEl.textContent) || 0, data.temperature, 500, 1);
+            animateValue(humEl, parseFloat(humEl.textContent) || 0, data.humidity, 500, 1);
+            animateValue(co2El, parseInt(co2El.textContent) || 0, data.co2, 500);
+            animateValue(pm25El, parseInt(pm25El.textContent) || 0, data.pm25, 500);
+            animateValue(tvocEl, parseInt(tvocEl.textContent) || 0, data.tvoc, 500);
+            animateValue(hchoEl, parseFloat(hchoEl.textContent) || 0, data.hcho, 500, 3);
+
+            // Update gauges
+            drawGauge('tempGauge', data.temperature, 50, '#ff6b6b');
+            drawGauge('humGauge', data.humidity, 100, '#4ecdc4');
+            drawGauge('co2Gauge', data.co2, 2000, '#ffd93d');
+            drawGauge('pm25Gauge', data.pm25, 150, '#a855f7');
+            drawGauge('tvocGauge', data.tvoc, 500, '#6bcb77');
+            drawGauge('hchoGauge', data.hcho * 1000, 100, '#f472b6');
+
+            // Update status indicators
+            updateStatus('temp', data.temperature, 18, 28);
+            updateStatus('hum', data.humidity, 30, 70);
+            updateStatus('co2', data.co2, 0, 1000);
+            updateStatus('pm25', data.pm25, 0, 35);
+            updateStatus('tvoc', data.tvoc, 0, 220);
+            updateStatus('hcho', data.hcho, 0, 0.08);
+
+            // Update AQI
+            const aqi = calculateAQI(data);
+            const aqiInfo = getAQIInfo(aqi);
+            document.getElementById('aqi-value').textContent = aqi;
+            document.getElementById('aqi-value').style.color = aqiInfo.color;
+            document.getElementById('aqi-label').textContent = aqiInfo.label;
+            document.getElementById('aqi-indicator').style.left = aqiInfo.position + '%';
+
+            // Update radar chart
+            radarChart.data.datasets[0].data = [
+                Math.min(data.temperature / 40 * 100, 100),
+                Math.min(data.humidity, 100),
+                Math.min(data.co2 / 2000 * 100, 100),
+                Math.min(data.pm25 / 150 * 100, 100),
+                Math.min(data.tvoc / 500 * 100, 100),
+                Math.min(data.hcho / 0.1 * 100, 100)
+            ];
+            radarChart.update('none');
+
+            // Update timestamp
+            document.getElementById('last-update').textContent = data.datetime;
+        }
+
+        function updateAlerts(data) {
+            const alerts = [];
+            if (data.co2 > 1000) alerts.push('⚠️ CO₂ 濃度過高！建議開窗通風。');
+            if (data.pm25 > 35) alerts.push('⚠️ PM2.5 超標！空氣品質不佳。');
+            if (data.tvoc > 220) alerts.push('⚠️ TVOC 偏高！請注意通風。');
+            if (data.hcho > 0.08) alerts.push('⚠️ 甲醛超標！請立即通風。');
+
+            const banner = document.getElementById('alert-banner');
+            const content = document.getElementById('alert-content');
+
+            if (alerts.length > 0) {
+                content.innerHTML = alerts.join(' ');
+                banner.className = 'alert-banner show';
+            } else {
+                content.innerHTML = '✅ 空氣品質良好，各項指標正常！';
+                banner.className = 'alert-banner show good';
+            }
+        }
+
+        // Fetch history data
+        function fetchHistoryData() {
+            fetch('get_history_data.php?limit=24')
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        updateHistoryCharts(data.data);
+                    }
+                })
+                .catch(error => console.error('Error:', error));
+        }
+
+        function updateHistoryCharts(data) {
+            const labels = data.map(item => {
+                const date = new Date(item.datetime);
+                return date.getHours() + ':' + String(date.getMinutes()).padStart(2, '0');
+            }).reverse();
+
+            const temps = data.map(item => item.temperature).reverse();
+            const hums = data.map(item => item.humidity).reverse();
+            const co2s = data.map(item => item.co2).reverse();
+            const tvocs = data.map(item => item.tvoc).reverse();
+            const pm25s = data.map(item => item.pm25).reverse();
+            const hchos = data.map(item => item.hcho).reverse();
+
+            // Update Temperature & Humidity chart
+            tempHumChart.data.labels = labels;
+            tempHumChart.data.datasets[0].data = temps;
+            tempHumChart.data.datasets[1].data = hums;
+            tempHumChart.update('none');
+
+            // Update CO2 & TVOC chart
+            co2TvocChart.data.labels = labels;
+            co2TvocChart.data.datasets[0].data = co2s;
+            co2TvocChart.data.datasets[1].data = tvocs;
+            co2TvocChart.update('none');
+
+            // Update PM2.5 & HCHO chart
+            pm25HchoChart.data.labels = labels;
+            pm25HchoChart.data.datasets[0].data = pm25s;
+            pm25HchoChart.data.datasets[1].data = hchos;
+            pm25HchoChart.update('none');
+        }
+
+        // Initialize
+        initCharts();
+        fetchLatestData();
+        fetchHistoryData();
+
+        // Auto refresh
+        setInterval(fetchLatestData, 5000);
+        setInterval(fetchHistoryData, 30000);
+    </script>
+</body>
+</html>

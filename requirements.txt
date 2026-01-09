@@ -1,0 +1,9 @@
+# Python dependencies
+# If you have any Python scripts for data analysis or processing
+
+# Example packages:
+# requests>=2.25.1
+# matplotlib>=3.3.4
+# pandas>=1.2.3
+# pymysql>=1.0.2
+# paho-mqtt>=1.6.1
